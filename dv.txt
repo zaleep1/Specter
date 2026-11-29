@@ -38,7 +38,7 @@ local function track(conn)
 end
 
 local PARRY_KEY = Enum.KeyCode.X
-local SKILL_KEY = Enum.KeyCode.C
+local SKILL_KEY = Enum.KeyCode.Z
 
 local RANGE = 12
 local MOUSE_BUTTON = 1
