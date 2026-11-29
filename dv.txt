@@ -1,0 +1,581 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+
+local lp = Players.LocalPlayer
+local PlayerGui = lp:WaitForChild("PlayerGui")
+
+local env = (getgenv and getgenv()) or _G
+
+for _, key in ipairs({ "__COMBO_CLEANUP", "__DUDE_CLEANUP" }) do
+    if env[key] then
+        pcall(env[key])
+        env[key] = nil
+    end
+end
+
+if _G.ASC_MainLoop then
+    pcall(function() _G.ASC_MainLoop:Disconnect() end)
+    _G.ASC_MainLoop = nil
+end
+
+for _, name in ipairs({ "ComboMenu", "DUDE_0DELAY", "AutoSkillCheckStatus" }) do
+    local old = PlayerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local connections = {}
+local alive = true
+local menuGui
+local spamActive = false
+
+local function track(conn)
+    table.insert(connections, conn)
+    return conn
+end
+
+local PARRY_KEY = Enum.KeyCode.X
+local SKILL_KEY = Enum.KeyCode.C
+
+local RANGE = 12
+local MOUSE_BUTTON = 1
+
+local TouchID = 8822
+local ActionPath = "Survivor-mob.Controls.action.check"
+
+local SHIFT_ENABLED = true
+local ESP_ENABLED = true
+
+local TEAM_COLORS = {
+    killer = Color3.fromRGB(255, 55, 55),
+    survivor = Color3.fromRGB(70, 255, 100),
+    spectator = Color3.fromRGB(170, 170, 170),
+}
+
+local OTHER_COLORS = {
+    Color3.fromRGB(255, 180, 50),
+    Color3.fromRGB(80, 180, 255),
+    Color3.fromRGB(210, 100, 255),
+    Color3.fromRGB(255, 230, 80),
+}
+
+local espObjects = {}
+
+local blockAnims = {
+    ["rbxassetid://110355011987939"] = true,
+    ["rbxassetid://121216847022485"] = true,
+    ["rbxassetid://139369275981139"] = true,
+    ["rbxassetid://117042998468241"] = true,
+    ["rbxassetid://133963973694098"] = true,
+    ["rbxassetid://113255068724446"] = true,
+    ["rbxassetid://74968262036854"] = true,
+    ["rbxassetid://118907603246885"] = true,
+    ["rbxassetid://78432063483146"] = true,
+    ["rbxassetid://122812055447896"] = true,
+    ["rbxassetid://78935059863801"] = true,
+    ["rbxassetid://105374834496520"] = true,
+    ["rbxassetid://129784271201071"] = true,
+    ["rbxassetid://132817836308238"] = true,
+    ["rbxassetid://111920872708571"] = true,
+    ["rbxassetid://138720291317243"] = true,
+    ["rbxassetid://115244153053858"] = true,
+    ["rbxassetid://117070354890871"] = true,
+    ["rbxassetid://106871536134254"] = true,
+    ["rbxassetid://129626174716003"] = true,
+    ["rbxassetid://113691709436161"] = true,
+    ["rbxassetid://93902163029544"] = true,
+    ["rbxassetid://104540716539347"] = true,
+    ["rbxassetid://84926129581106"] = true,
+    ["rbxassetid://127417297154354"] = true,
+    ["rbxassetid://101636125032002"] = true,
+}
+
+local parryEnabled = false
+local skillEnabled = false
+local isProcessingHit = false
+
+local apLabel, skLabel
+
+local ON_COLOR = Color3.fromRGB(80, 255, 120)
+local OFF_COLOR = Color3.fromRGB(255, 90, 90)
+
+-- MENU
+
+local function createMenu()
+    menuGui = Instance.new("ScreenGui")
+    menuGui.Name = "ComboMenu"
+    menuGui.ResetOnSpawn = false
+    menuGui.DisplayOrder = 999999
+    menuGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+    menuGui.IgnoreGuiInset = true
+    menuGui.Parent = PlayerGui
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 90, 0, 44)
+    frame.AnchorPoint = Vector2.new(1, 1)
+    frame.Position = UDim2.new(1, -12, 1, -12)
+    frame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+    frame.BackgroundTransparency = 0.25
+    frame.BorderSizePixel = 0
+    frame.ZIndex = 10
+    frame.Parent = menuGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = frame
+
+    local function makeLabel(yScale)
+        local l = Instance.new("TextLabel")
+        l.Size = UDim2.new(1, -12, 0.5, 0)
+        l.Position = UDim2.new(0, 6, yScale, 0)
+        l.BackgroundTransparency = 1
+        l.Font = Enum.Font.GothamBold
+        l.TextSize = 14
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.ZIndex = 11
+        l.Parent = frame
+        return l
+    end
+
+    apLabel = makeLabel(0)
+    skLabel = makeLabel(0.5)
+end
+
+local function updateMenu()
+    if not apLabel or not skLabel then return end
+
+    apLabel.Text = "AP " .. (parryEnabled and "ON" or "OFF")
+    apLabel.TextColor3 = parryEnabled and ON_COLOR or OFF_COLOR
+
+    skLabel.Text = "SK " .. (skillEnabled and "ON" or "OFF")
+    skLabel.TextColor3 = skillEnabled and ON_COLOR or OFF_COLOR
+end
+
+
+local function clickDown()
+    VirtualInputManager:SendMouseButtonEvent(0, 0, MOUSE_BUTTON, true, game, 0)
+end
+
+local function clickUp()
+    VirtualInputManager:SendMouseButtonEvent(0, 0, MOUSE_BUTTON, false, game, 0)
+end
+
+
+local function getTracks(hum)
+    local animator = hum:FindFirstChildOfClass("Animator")
+
+    if animator then
+        return animator:GetPlayingAnimationTracks()
+    end
+
+    return hum:GetPlayingAnimationTracks()
+end
+
+local function isBlockingInRange()
+    local myChar = lp.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+    if not myRoot then return false end
+
+    local myPos = myRoot.Position
+
+    for _, plr in Players:GetPlayers() do
+        if plr == lp then continue end
+
+        local char = plr.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+
+        if not root then continue end
+        if (myPos - root.Position).Magnitude > RANGE then continue end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then continue end
+
+        for _, animTrack in getTracks(hum) do
+            local anim = animTrack.Animation
+
+            if anim and blockAnims[anim.AnimationId] then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function burst()
+    clickDown()
+    clickUp()
+    clickDown()
+    clickUp()
+end
+
+local function inRange(char)
+    local myChar = lp.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local root = char:FindFirstChild("HumanoidRootPart")
+
+    return myRoot ~= nil
+        and root ~= nil
+        and (myRoot.Position - root.Position).Magnitude <= RANGE
+end
+
+
+
+local hooked = {}
+
+local function hookCharacter(plr, char)
+    task.spawn(function()
+        local hum = char:WaitForChild("Humanoid", 10)
+
+        if not hum or not alive then return end
+
+        local animator = hum:FindFirstChildOfClass("Animator")
+            or hum:WaitForChild("Animator", 5)
+
+        if not animator or not alive or hooked[animator] then return end
+
+        hooked[animator] = true
+
+        track(animator.AnimationPlayed:Connect(function(animTrack)
+            if not parryEnabled then return end
+
+            local anim = animTrack.Animation
+
+            if anim and blockAnims[anim.AnimationId] and inRange(char) then
+                spamActive = true
+                pcall(burst)
+            end
+        end))
+    end)
+end
+
+local function hookPlayer(plr)
+    if plr == lp then return end
+
+    if plr.Character then
+        hookCharacter(plr, plr.Character)
+    end
+
+    track(plr.CharacterAdded:Connect(function(char)
+        hookCharacter(plr, char)
+    end))
+end
+
+for _, plr in Players:GetPlayers() do
+    hookPlayer(plr)
+end
+
+track(Players.PlayerAdded:Connect(hookPlayer))
+
+local function parryStepInner()
+    if not parryEnabled then
+        if spamActive then
+            spamActive = false
+            pcall(clickUp)
+        end
+
+        return
+    end
+
+    if isBlockingInRange() then
+        spamActive = true
+        pcall(burst)
+    elseif spamActive then
+        spamActive = false
+        pcall(clickUp)
+    end
+end
+
+local function parryStep()
+    pcall(parryStepInner)
+end
+
+
+
+local function getActionTarget()
+    local current = PlayerGui
+
+    for segment in string.gmatch(ActionPath, "[^%.]+") do
+        current = current and current:FindFirstChild(segment)
+    end
+
+    return current
+end
+
+local function triggerMobileButton()
+    local b = getActionTarget()
+
+    if b and b:IsA("GuiObject") then
+        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, GuiService:GetGuiInset()
+        local cx = p.X + (s.X / 2) + i.X
+        local cy = p.Y + (s.Y / 2) + i.Y
+
+        pcall(function()
+            VirtualInputManager:SendTouchEvent(TouchID, 0, cx, cy)
+            task.wait(0.002)
+            VirtualInputManager:SendTouchEvent(TouchID, 2, cx, cy)
+        end)
+    else
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+            task.wait(0.002)
+            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+        end)
+    end
+end
+
+local function isSurvivor()
+    local team = lp.Team
+    local teamName = team and team.Name:lower() or ""
+
+    if teamName:find("killer") then return false end
+    if teamName:find("spectator") or teamName:find("lobby") or teamName == "" then
+        return false
+    end
+
+    return teamName:find("survivor") ~= nil
+end
+
+local function skillStep()
+    if not skillEnabled or not isSurvivor() then
+        isProcessingHit = false
+        return
+    end
+
+    local prompt = PlayerGui:FindFirstChild("SkillCheckPromptGui")
+    local check = prompt and prompt:FindFirstChild("Check")
+
+    if not check or not check.Visible then
+        isProcessingHit = false
+        return
+    end
+
+    local line = check:FindFirstChild("Line")
+    local goal = check:FindFirstChild("Goal")
+
+    if not line or not goal then return end
+
+    local lr = line.Rotation % 360
+    local gr = goal.Rotation % 360
+
+    local ss = (gr + 102) % 360
+    local se = (gr + 116) % 360
+
+    local isInZone = (ss > se and (lr >= ss or lr <= se))
+        or (lr >= ss and lr <= se)
+
+    if not isInZone then
+        isProcessingHit = false
+        return
+    end
+
+    if not isProcessingHit then
+        isProcessingHit = true
+
+        task.spawn(triggerMobileButton)
+
+        task.delay(0.02, function()
+            isProcessingHit = false
+        end)
+    end
+end
+
+
+
+local function getTeamColor(plr)
+    local teamName = plr.Team and plr.Team.Name:lower() or ""
+
+    for name, color in pairs(TEAM_COLORS) do
+        if teamName:find(name) then
+            return color
+        end
+    end
+
+    if plr.Team then
+        return plr.Team.TeamColor.Color
+    end
+
+    return OTHER_COLORS[(plr.UserId % #OTHER_COLORS) + 1]
+end
+
+local function removeESP(plr)
+    if espObjects[plr] then
+        pcall(function()
+            espObjects[plr]:Destroy()
+        end)
+
+        espObjects[plr] = nil
+    end
+end
+
+local function updateESP(plr)
+    if not ESP_ENABLED or plr == lp then
+        removeESP(plr)
+        return
+    end
+
+    local char = plr.Character
+
+    if not char then
+        removeESP(plr)
+        return
+    end
+
+    local highlight = espObjects[plr]
+
+    if not highlight or highlight.Parent ~= char then
+        removeESP(plr)
+
+        highlight = Instance.new("Highlight")
+        highlight.Name = "TeamESP"
+        highlight.Adornee = char
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        highlight.FillTransparency = 0.65
+        highlight.OutlineTransparency = 0
+        highlight.Parent = char
+
+        espObjects[plr] = highlight
+    end
+
+    local color = getTeamColor(plr)
+
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+end
+
+local function setupESP(plr)
+    if plr == lp then return end
+
+    updateESP(plr)
+
+    track(plr.CharacterAdded:Connect(function()
+        task.wait(0.5)
+
+        if alive then
+            updateESP(plr)
+        end
+    end))
+
+    track(plr:GetPropertyChangedSignal("Team"):Connect(function()
+        updateESP(plr)
+    end))
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    setupESP(plr)
+end
+
+track(Players.PlayerAdded:Connect(setupESP))
+
+track(Players.PlayerRemoving:Connect(function(plr)
+    removeESP(plr)
+end))
+
+track(RunService.Heartbeat:Connect(function()
+    if not alive or not ESP_ENABLED then return end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        updateESP(plr)
+    end
+end))
+
+
+
+track(RunService.Heartbeat:Connect(function()
+    if not alive or not SHIFT_ENABLED then return end
+
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(
+            true,
+            Enum.KeyCode.LeftShift,
+            false,
+            game
+        )
+    end)
+end))
+
+
+
+track(RunService.PreSimulation:Connect(function()
+    if not alive then return end
+
+    parryStep()
+end))
+
+track(RunService.Heartbeat:Connect(function()
+    if not alive then return end
+
+    parryStep()
+    pcall(skillStep)
+end))
+
+
+
+track(UserInputService.InputBegan:Connect(function(input, gp)
+    if gp or not alive then return end
+
+    if input.KeyCode == PARRY_KEY then
+        parryEnabled = not parryEnabled
+        updateMenu()
+
+    elseif input.KeyCode == SKILL_KEY then
+        skillEnabled = not skillEnabled
+        isProcessingHit = false
+        updateMenu()
+    end
+end))
+
+
+
+track(RunService.Heartbeat:Connect(function()
+    if alive and (not menuGui or not menuGui.Parent) then
+        createMenu()
+        updateMenu()
+    end
+end))
+
+
+
+env.__COMBO_CLEANUP = function()
+    alive = false
+
+    for _, c in connections do
+        pcall(function()
+            c:Disconnect()
+        end)
+    end
+
+    table.clear(connections)
+
+    if spamActive then
+        spamActive = false
+        pcall(clickUp)
+    end
+
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(
+            false,
+            Enum.KeyCode.LeftShift,
+            false,
+            game
+        )
+    end)
+
+    for plr in pairs(espObjects) do
+        removeESP(plr)
+    end
+
+    if menuGui then
+        pcall(function()
+            menuGui:Destroy()
+        end)
+    end
+end
+
+
+createMenu()
+updateMenu()
