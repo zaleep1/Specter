@@ -39,7 +39,7 @@ local function track(conn)
 end
 
 local PARRY_KEY = Enum.KeyCode.X
-local SKILL_KEY = Enum.KeyCode.C
+local SKILL_KEY = Enum.KeyCode.Z
 
 local RANGE = 12
 local MOUSE_BUTTON = 1
@@ -423,7 +423,7 @@ local function updateESP(plr)
 
     local highlight = espObjects[plr]
 
-    if not highlight or highlight.Parent ~= char then
+    if not highlight or highlight.Adornee ~= char then
         removeESP(plr)
 
         highlight = Instance.new("Highlight")
@@ -471,9 +471,11 @@ track(Players.PlayerRemoving:Connect(function(plr)
     removeESP(plr)
 end))
 
+
 local function addObjectESP(obj)
     if not OBJECT_ESP_ENABLED then return end
-    if not obj or not obj:IsA("BasePart") then return end
+    if not obj then return end
+    if not (obj:IsA("BasePart") or obj:IsA("Model")) then return end
     if objectESP[obj] then return end
 
     local highlight = Instance.new("Highlight")
@@ -482,7 +484,7 @@ local function addObjectESP(obj)
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.FillColor = OBJECT_ESP_COLOR
     highlight.OutlineColor = OBJECT_ESP_COLOR
-    highlight.FillTransparency = 0.55
+    highlight.FillTransparency = 0.35
     highlight.OutlineTransparency = 0
     highlight.Parent = workspace
 
@@ -491,59 +493,69 @@ end
 
 local function scanPallets()
     local map = workspace:FindFirstChild("Map")
-    local pallets = map and map:FindFirstChild("pallets")
+    if not map then return end
 
+    local pallets = map:FindFirstChild("Pallets")
     if not pallets then return end
 
-    for _, pallet in ipairs(pallets:GetDescendants()) do
-        if pallet.Name == "Newpallet" and pallet:IsA("Model") then
-            local intact = pallet:FindFirstChild("Intact")
-            local part = intact and intact:FindFirstChild("Pallet")
+    for _, obj in ipairs(pallets:GetDescendants()) do
+        if obj.Name == "Newpallet" and obj:IsA("Model") then
+            local intact = obj:FindFirstChild("Intact", true)
 
-            if part then
-                addObjectESP(part)
+            if intact then
+                if intact:IsA("Model") or intact:IsA("BasePart") then
+                    addObjectESP(intact)
+                else
+                    for _, part in ipairs(intact:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            addObjectESP(part)
+                        end
+                    end
+                end
             end
         end
     end
 end
 
+
+
 local function scanWindows()
     local map = workspace:FindFirstChild("Map")
-    local rooftop = map and map:FindFirstChild("Rooftop")
+    if not map then return end
 
-    if not rooftop then return end
+    for _, obj in ipairs(map:GetDescendants()) do
+        if obj.Name == "Window" and obj:IsA("Model") then
+            local bottom = obj:FindFirstChild("Bottom", true)
 
-    for _, window in ipairs(rooftop:GetDescendants()) do
-        if window.Name == "Window" and window:IsA("Model") then
-            local bottom = window:FindFirstChild("Bottom", true)
-
-            if bottom then
+            if bottom and bottom:IsA("BasePart") then
                 addObjectESP(bottom)
             end
         end
     end
 end
 
-local function updateObjectESP()
+
+local function scanObjectESP()
     if not alive or not OBJECT_ESP_ENABLED then return end
 
     scanPallets()
     scanWindows()
 
     for obj, highlight in pairs(objectESP) do
-        if not obj.Parent then
-            highlight:Destroy()
+        if not obj:IsDescendantOf(workspace) then
+            pcall(function()
+                highlight:Destroy()
+            end)
+
             objectESP[obj] = nil
         end
     end
 end
 
-updateObjectESP()
-
 task.spawn(function()
     while alive do
-        updateObjectESP()
-        task.wait(1)
+        scanObjectESP()
+        task.wait(0.5)
     end
 end)
 
@@ -614,7 +626,10 @@ local function checkMatchEnd()
     end
 
     if hasBeenInMatch then
-        if teamName:find("lobby") or teamName:find("spectator") or teamName:find("spect") then
+        if teamName:find("lobby")
+            or teamName:find("spectator")
+            or teamName:find("spect") then
+
             if cleanup then
                 cleanup()
             end
