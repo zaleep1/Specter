@@ -527,7 +527,52 @@ local function updatePalletESP()
         end
     end
 end
+local function updateWindowESP()
+    local rooftop = workspace:FindFirstChild("Map")
+        and workspace.Map:FindFirstChild("Rooftop")
 
+    if not rooftop then return end
+
+    local currentWindows = {}
+
+    for _, obj in ipairs(rooftop:GetDescendants()) do
+        if obj:IsA("Model") and obj.Name == "Window" then
+            local bottom = obj:FindFirstChild("Bottom")
+
+            if bottom and bottom:IsA("BasePart") then
+                currentWindows[bottom] = true
+
+                local highlight = palletESPObjects[bottom]
+
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "PalletESP"
+                    highlight.Adornee = bottom
+                    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+                    highlight.FillColor = PALLET_ESP_COLOR
+                    highlight.OutlineColor = PALLET_ESP_COLOR
+
+                    highlight.FillTransparency = 0.65
+                    highlight.OutlineTransparency = 0
+
+                    highlight.Parent = bottom
+
+                    palletESPObjects[bottom] = highlight
+                end
+            end
+        end
+    end
+
+    for obj, highlight in pairs(palletESPObjects) do
+        if obj:IsA("BasePart") and obj.Name == "Bottom"
+            and not currentWindows[obj] then
+
+            highlight:Destroy()
+            palletESPObjects[obj] = nil
+        end
+    end
+end
 -- PLAYER ESP SETUP
 
 for _, plr in ipairs(Players:GetPlayers()) do
@@ -554,6 +599,7 @@ track(RunService.Heartbeat:Connect(function()
     if not alive then return end
 
     pcall(updatePalletESP)
+    pcall(updateWindowESP)
 end))
 
 -- SHIFT
