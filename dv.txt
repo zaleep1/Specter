@@ -3,7 +3,7 @@ local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
-pallets
+
 local lp = Players.LocalPlayer
 local PlayerGui = lp:WaitForChild("PlayerGui")
 
@@ -480,7 +480,7 @@ end
 -- PALLET ESP
 
 local function updatePalletESP()
-    local folder = workspace:FindFirstChild("pallets")
+    local folder = Workspace.Map.pallets.Newpallet.Intact.Pallet
 
     if not folder then
         return
