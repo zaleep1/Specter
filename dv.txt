@@ -1,4 +1,3 @@
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -22,7 +21,11 @@ if _G.ASC_MainLoop then
     _G.ASC_MainLoop = nil
 end
 
-for _, name in ipairs({ "ComboMenu", "DUDE_0DELAY", "AutoSkillCheckStatus" }) do
+for _, name in ipairs({
+    "ComboMenu",
+    "DUDE_0DELAY",
+    "AutoSkillCheckStatus"
+}) do
     local old = PlayerGui:FindFirstChild(name)
     if old then old:Destroy() end
 end
@@ -63,6 +66,10 @@ local OTHER_COLORS = {
 }
 
 local espObjects = {}
+
+-- PALLET ESP
+local palletESPObjects = {}
+local PALLET_ESP_COLOR = Color3.fromRGB(80, 220, 255)
 
 local blockAnims = {
     ["rbxassetid://110355011987939"] = true,
@@ -154,15 +161,17 @@ local function updateMenu()
     skLabel.TextColor3 = skillEnabled and ON_COLOR or OFF_COLOR
 end
 
-
 local function clickDown()
-    VirtualInputManager:SendMouseButtonEvent(0, 0, MOUSE_BUTTON, true, game, 0)
+    VirtualInputManager:SendMouseButtonEvent(
+        0, 0, MOUSE_BUTTON, true, game, 0
+    )
 end
 
 local function clickUp()
-    VirtualInputManager:SendMouseButtonEvent(0, 0, MOUSE_BUTTON, false, game, 0)
+    VirtualInputManager:SendMouseButtonEvent(
+        0, 0, MOUSE_BUTTON, false, game, 0
+    )
 end
-
 
 local function getTracks(hum)
     local animator = hum:FindFirstChildOfClass("Animator")
@@ -222,8 +231,6 @@ local function inRange(char)
         and root ~= nil
         and (myRoot.Position - root.Position).Magnitude <= RANGE
 end
-
-
 
 local hooked = {}
 
@@ -294,8 +301,6 @@ local function parryStep()
     pcall(parryStepInner)
 end
 
-
-
 local function getActionTarget()
     local current = PlayerGui
 
@@ -310,7 +315,9 @@ local function triggerMobileButton()
     local b = getActionTarget()
 
     if b and b:IsA("GuiObject") then
-        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, GuiService:GetGuiInset()
+        local p, s, i = b.AbsolutePosition, b.AbsoluteSize,
+            GuiService:GetGuiInset()
+
         local cx = p.X + (s.X / 2) + i.X
         local cy = p.Y + (s.Y / 2) + i.Y
 
@@ -321,9 +328,13 @@ local function triggerMobileButton()
         end)
     else
         pcall(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+            VirtualInputManager:SendKeyEvent(
+                true, Enum.KeyCode.Space, false, game
+            )
             task.wait(0.002)
-            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+            VirtualInputManager:SendKeyEvent(
+                false, Enum.KeyCode.Space, false, game
+            )
         end)
     end
 end
@@ -333,7 +344,10 @@ local function isSurvivor()
     local teamName = team and team.Name:lower() or ""
 
     if teamName:find("killer") then return false end
-    if teamName:find("spectator") or teamName:find("lobby") or teamName == "" then
+
+    if teamName:find("spectator")
+        or teamName:find("lobby")
+        or teamName == "" then
         return false
     end
 
@@ -383,8 +397,6 @@ local function skillStep()
         end)
     end
 end
-
-
 
 local function getTeamColor(plr)
     local teamName = plr.Team and plr.Team.Name:lower() or ""
@@ -465,6 +477,59 @@ local function setupESP(plr)
     end))
 end
 
+-- PALLET ESP
+
+local function updatePalletESP()
+    local folder = workspace:FindFirstChild("pallets")
+
+    if not folder then
+        return
+    end
+
+    local currentModels = {}
+
+    for _, obj in ipairs(folder:GetChildren()) do
+        if obj:IsA("Model") then
+            currentModels[obj] = true
+
+            local highlight = palletESPObjects[obj]
+
+            if not highlight or highlight.Parent ~= obj then
+                if highlight then
+                    highlight:Destroy()
+                end
+
+                highlight = Instance.new("Highlight")
+                highlight.Name = "PalletESP"
+                highlight.Adornee = obj
+                highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+                highlight.FillColor = PALLET_ESP_COLOR
+                highlight.OutlineColor = PALLET_ESP_COLOR
+
+                highlight.FillTransparency = 0.65
+                highlight.OutlineTransparency = 0
+
+                highlight.Parent = obj
+
+                palletESPObjects[obj] = highlight
+            end
+        end
+    end
+
+    for model, highlight in pairs(palletESPObjects) do
+        if not currentModels[model] then
+            pcall(function()
+                highlight:Destroy()
+            end)
+
+            palletESPObjects[model] = nil
+        end
+    end
+end
+
+-- PLAYER ESP SETUP
+
 for _, plr in ipairs(Players:GetPlayers()) do
     setupESP(plr)
 end
@@ -483,7 +548,15 @@ track(RunService.Heartbeat:Connect(function()
     end
 end))
 
+-- PALLET ESP LOOP
 
+track(RunService.Heartbeat:Connect(function()
+    if not alive then return end
+
+    pcall(updatePalletESP)
+end))
+
+-- SHIFT
 
 track(RunService.Heartbeat:Connect(function()
     if not alive or not SHIFT_ENABLED then return end
@@ -498,7 +571,7 @@ track(RunService.Heartbeat:Connect(function()
     end)
 end))
 
-
+-- PARRY
 
 track(RunService.PreSimulation:Connect(function()
     if not alive then return end
@@ -513,7 +586,7 @@ track(RunService.Heartbeat:Connect(function()
     pcall(skillStep)
 end))
 
-
+-- INPUT
 
 track(UserInputService.InputBegan:Connect(function(input, gp)
     if gp or not alive then return end
@@ -529,7 +602,7 @@ track(UserInputService.InputBegan:Connect(function(input, gp)
     end
 end))
 
-
+-- MENU RECREATION
 
 track(RunService.Heartbeat:Connect(function()
     if alive and (not menuGui or not menuGui.Parent) then
@@ -538,7 +611,7 @@ track(RunService.Heartbeat:Connect(function()
     end
 end))
 
-
+-- CLEANUP
 
 env.__COMBO_CLEANUP = function()
     alive = false
@@ -569,13 +642,21 @@ env.__COMBO_CLEANUP = function()
         removeESP(plr)
     end
 
+    -- Remove pallet ESP
+    for model, highlight in pairs(palletESPObjects) do
+        pcall(function()
+            highlight:Destroy()
+        end)
+
+        palletESPObjects[model] = nil
+    end
+
     if menuGui then
         pcall(function()
             menuGui:Destroy()
         end)
     end
 end
-
 
 createMenu()
 updateMenu()
