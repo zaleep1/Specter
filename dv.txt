@@ -472,6 +472,7 @@ track(Players.PlayerRemoving:Connect(function(plr)
 end))
 
 
+
 local function addObjectESP(obj)
     if not OBJECT_ESP_ENABLED then return end
     if not obj then return end
@@ -491,73 +492,117 @@ local function addObjectESP(obj)
     objectESP[obj] = highlight
 end
 
-local function scanPallets()
-    local map = workspace:FindFirstChild("Map")
+
+local function processPallet(obj)
+    if obj.Name ~= "Newpallet" or not obj:IsA("Model") then
+        return
+    end
+
+    local intact = obj:FindFirstChild("Intact", true)
+
+    if not intact then return end
+
+    if intact:IsA("Model") or intact:IsA("BasePart") then
+        addObjectESP(intact)
+    else
+        for _, part in ipairs(intact:GetDescendants()) do
+            if part:IsA("BasePart") then
+                addObjectESP(part)
+            end
+        end
+    end
+end
+
+
+local function processWindow(obj)
+    if obj.Name ~= "Window" or not obj:IsA("Model") then
+        return
+    end
+
+    local bottom = obj:FindFirstChild("Bottom", true)
+
+    if bottom and bottom:IsA("BasePart") then
+        addObjectESP(bottom)
+    end
+end
+
+local function processObject(obj, map)
+    local current = obj
+
+    while current and current ~= map do
+        if current.Name == "Newpallet" then
+            processPallet(current)
+        elseif current.Name == "Window" then
+            processWindow(current)
+        end
+
+        current = current.Parent
+    end
+end
+
+
+local function initialObjectScan(map)
+    for _, obj in ipairs(map:GetDescendants()) do
+        if obj.Name == "Newpallet" then
+            processPallet(obj)
+        elseif obj.Name == "Window" then
+            processWindow(obj)
+        end
+    end
+end
+
+local currentMap = nil
+local mapConnection = nil
+
+local function bindObjectMap(map)
+    if currentMap == map then return end
+
+    if mapConnection then
+        mapConnection:Disconnect()
+        mapConnection = nil
+    end
+
+    currentMap = map
+
     if not map then return end
 
-    local pallets = map:FindFirstChild("Pallets") or map:FindFirstChild("pallets") or map.resources:FindFirstChild("Pallets")
-    if not pallets then return end
+    initialObjectScan(map)
 
-    for _, obj in ipairs(pallets:GetDescendants()) do
-        if obj.Name == "Newpallet" and obj:IsA("Model") then
-            local intact = obj:FindFirstChild("Intact", true)
+    mapConnection = map.DescendantAdded:Connect(function(obj)
+        if not alive or not OBJECT_ESP_ENABLED then return end
 
-            if intact then
-                if intact:IsA("Model") or intact:IsA("BasePart") then
-                    addObjectESP(intact)
-                else
-                    for _, part in ipairs(intact:GetDescendants()) do
-                        if part:IsA("BasePart") then
-                            addObjectESP(part)
-                        end
-                    end
+        processObject(obj, map)
+    end)
+end
+
+-- MAP CONTROL AND CLEANUP
+task.spawn(function()
+    while alive do
+        if OBJECT_ESP_ENABLED then
+            local map = workspace:FindFirstChild("Map")
+
+            if map ~= currentMap then
+                bindObjectMap(map)
+            end
+
+            -- Remove ESP from deleted objects
+            for obj, highlight in pairs(objectESP) do
+                if not obj:IsDescendantOf(workspace) then
+                    highlight:Destroy()
+                    objectESP[obj] = nil
                 end
             end
         end
+
+        task.wait(2)
     end
-end
 
-
-
-local function scanWindows()
-    local map = workspace:FindFirstChild("Map")
-    if not map then return end
-
-    for _, obj in ipairs(map:GetDescendants()) do
-        if obj.Name == "Window" and obj:IsA("Model") then
-            local bottom = obj:FindFirstChild("Bottom", true)
-
-            if bottom and bottom:IsA("BasePart") then
-                addObjectESP(bottom)
-            end
-        end
-    end
-end
-
-
-local function scanObjectESP()
-    if not alive or not OBJECT_ESP_ENABLED then return end
-
-    scanPallets()
-    scanWindows()
-
-    for obj, highlight in pairs(objectESP) do
-        if not obj:IsDescendantOf(workspace) then
-            pcall(function()
-                highlight:Destroy()
-            end)
-
-            objectESP[obj] = nil
-        end
-    end
-end
-
-task.spawn(function()
-    while alive do
-        scanObjectESP()
-        task.wait(0.5)
+    if mapConnection then
+        mapConnection:Disconnect()
+        mapConnection = nil
     end
 end)
+
 
 track(RunService.Heartbeat:Connect(function()
     if not alive or not ESP_ENABLED then return end
@@ -639,6 +684,7 @@ end
 
 track(lp:GetPropertyChangedSignal("Team"):Connect(checkMatchEnd))
 
+
 cleanup = function()
     if not alive then return end
 
@@ -651,6 +697,14 @@ cleanup = function()
     end
 
     table.clear(connections)
+
+    if mapConnection then
+        pcall(function()
+            mapConnection:Disconnect()
+        end)
+
+        mapConnection = nil
+    end
 
     if spamActive then
         spamActive = false
