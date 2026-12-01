@@ -496,7 +496,8 @@ local function scanPallets()
     if not map then return end
 
     local pallets = map:FindFirstChild("Pallets")
-    if not pallets then return end
+    if not pallets then 
+        local pallets = map:FindFirstChild("pallets")
 
     for _, obj in ipairs(pallets:GetDescendants()) do
         if obj.Name == "Newpallet" and obj:IsA("Model") then
