@@ -1,4 +1,3 @@
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -49,6 +48,7 @@ local ActionPath = "Survivor-mob.Controls.action.check"
 local SHIFT_ENABLED = true
 local ESP_ENABLED = true
 local OBJECT_ESP_ENABLED = true
+local visualsHidden = false
 
 local TEAM_COLORS = {
     killer = Color3.fromRGB(255, 55, 55),
@@ -409,7 +409,7 @@ local function removeESP(plr)
 end
 
 local function updateESP(plr)
-    if not ESP_ENABLED or plr == lp then
+    if visualsHidden or not ESP_ENABLED or plr == lp then
         removeESP(plr)
         return
     end
@@ -474,7 +474,7 @@ end))
 
 
 local function addObjectESP(obj)
-    if not OBJECT_ESP_ENABLED then return end
+    if visualsHidden or not OBJECT_ESP_ENABLED then return end
     if not obj then return end
     if not (obj:IsA("BasePart") or obj:IsA("Model")) then return end
     if objectESP[obj] then return end
@@ -569,7 +569,7 @@ local function bindObjectMap(map)
     initialObjectScan(map)
 
     mapConnection = map.DescendantAdded:Connect(function(obj)
-        if not alive or not OBJECT_ESP_ENABLED then return end
+        if not alive or visualsHidden or not OBJECT_ESP_ENABLED then return end
 
         processObject(obj, map)
     end)
@@ -578,7 +578,7 @@ end
 -- MAP CONTROL AND CLEANUP
 task.spawn(function()
     while alive do
-        if OBJECT_ESP_ENABLED then
+        if OBJECT_ESP_ENABLED and not visualsHidden then
             local map = workspace:FindFirstChild("Map")
 
             if map ~= currentMap then
@@ -605,7 +605,7 @@ end)
 
 
 track(RunService.Heartbeat:Connect(function()
-    if not alive or not ESP_ENABLED then return end
+    if not alive or visualsHidden or not ESP_ENABLED then return end
 
     for _, plr in ipairs(Players:GetPlayers()) do
         updateESP(plr)
@@ -637,10 +637,56 @@ track(RunService.Heartbeat:Connect(function()
     pcall(skillStep)
 end))
 
+local function clearObjectESP()
+    for obj, highlight in pairs(objectESP) do
+        pcall(function()
+            highlight:Destroy()
+        end)
+        objectESP[obj] = nil
+    end
+end
+
+local function setVisualsHidden(hidden)
+    visualsHidden = hidden
+
+    if menuGui then
+        menuGui.Enabled = not hidden
+    end
+
+    if hidden then
+        for plr in pairs(espObjects) do
+            removeESP(plr)
+        end
+        clearObjectESP()
+        return
+    end
+
+    -- Rebuild player ESP immediately.
+    if ESP_ENABLED then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= lp then
+                updateESP(plr)
+            end
+        end
+    end
+
+    -- Re-scan the current map so pallet/window ESP returns.
+    if OBJECT_ESP_ENABLED and currentMap then
+        initialObjectScan(currentMap)
+    end
+
+    if not menuGui or not menuGui.Parent then
+        createMenu()
+    end
+    updateMenu()
+end
+
 track(UserInputService.InputBegan:Connect(function(input, gp)
     if gp or not alive then return end
 
-    if input.KeyCode == PARRY_KEY then
+    if input.KeyCode == Enum.KeyCode.V then
+        setVisualsHidden(not visualsHidden)
+    elseif input.KeyCode == PARRY_KEY then
         parryEnabled = not parryEnabled
         updateMenu()
     elseif input.KeyCode == SKILL_KEY then
@@ -651,7 +697,7 @@ track(UserInputService.InputBegan:Connect(function(input, gp)
 end))
 
 track(RunService.Heartbeat:Connect(function()
-    if alive and (not menuGui or not menuGui.Parent) then
+    if alive and not visualsHidden and (not menuGui or not menuGui.Parent) then
         createMenu()
         updateMenu()
     end
