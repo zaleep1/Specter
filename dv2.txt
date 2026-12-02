@@ -175,7 +175,7 @@ local function createMenu()
 
     menuPanel = Instance.new("Frame")
     menuPanel.Name = "MainPanel"
-    menuPanel.Size = UDim2.new(0, 270, 0, 286)
+    menuPanel.Size = UDim2.new(0, 190, 0, 154)
     menuPanel.AnchorPoint = Vector2.new(0.5, 0.5)
     menuPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
     menuPanel.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
@@ -184,41 +184,41 @@ local function createMenu()
     menuPanel.Parent = menuGui
 
     local panelCorner = Instance.new("UICorner")
-    panelCorner.CornerRadius = UDim.new(0, 12)
+    panelCorner.CornerRadius = UDim.new(0, 8)
     panelCorner.Parent = menuPanel
 
     local panelStroke = Instance.new("UIStroke")
     panelStroke.Color = Color3.fromRGB(65, 75, 100)
-    panelStroke.Thickness = 1.5
+    panelStroke.Thickness = 1
     panelStroke.Parent = menuPanel
 
     local header = Instance.new("TextButton")
     header.Name = "Header"
-    header.Size = UDim2.new(1, -12, 0, 42)
-    header.Position = UDim2.new(0, 6, 0, 6)
+    header.Size = UDim2.new(1, -10, 0, 24)
+    header.Position = UDim2.new(0, 5, 0, 5)
     header.BackgroundColor3 = Color3.fromRGB(30, 35, 48)
     header.BorderSizePixel = 0
-    header.Text = "CONTROL MENU  •  ARRASTRAR"
+    header.Text = ""
     header.TextColor3 = Color3.fromRGB(235, 240, 255)
     header.Font = Enum.Font.GothamBold
     header.TextSize = 12
     header.Parent = menuPanel
 
     local headerCorner = Instance.new("UICorner")
-    headerCorner.CornerRadius = UDim.new(0, 8)
+    headerCorner.CornerRadius = UDim.new(0, 5)
     headerCorner.Parent = header
     makeDraggable(header, menuPanel)
 
     minimizeButton = Instance.new("TextButton")
     minimizeButton.Name = "Minimize"
-    minimizeButton.Size = UDim2.new(0, 32, 0, 30)
-    minimizeButton.Position = UDim2.new(1, -38, 0, 12)
+    minimizeButton.Size = UDim2.new(0, 22, 0, 20)
+    minimizeButton.Position = UDim2.new(1, -28, 0, 7)
     minimizeButton.BackgroundColor3 = Color3.fromRGB(75, 85, 110)
     minimizeButton.BorderSizePixel = 0
     minimizeButton.Text = "—"
     minimizeButton.TextColor3 = Color3.new(1, 1, 1)
     minimizeButton.Font = Enum.Font.GothamBold
-    minimizeButton.TextSize = 18
+    minimizeButton.TextSize = 14
     minimizeButton.Parent = menuPanel
 
     local minCorner = Instance.new("UICorner")
@@ -227,15 +227,15 @@ local function createMenu()
 
     restoreButton = Instance.new("TextButton")
     restoreButton.Name = "RestoreMenu"
-    restoreButton.Size = UDim2.new(0, 54, 0, 54)
+    restoreButton.Size = UDim2.new(0, 42, 0, 42)
     restoreButton.AnchorPoint = Vector2.new(1, 0.5)
-    restoreButton.Position = UDim2.new(1, -18, 0.5, 0)
+    restoreButton.Position = UDim2.new(1, -10, 0.5, 0)
     restoreButton.BackgroundColor3 = Color3.fromRGB(35, 105, 180)
     restoreButton.BorderSizePixel = 0
-    restoreButton.Text = "MENU"
+    restoreButton.Text = "M"
     restoreButton.TextColor3 = Color3.new(1, 1, 1)
     restoreButton.Font = Enum.Font.GothamBold
-    restoreButton.TextSize = 12
+    restoreButton.TextSize = 11
     restoreButton.Visible = false
     restoreButton.Parent = menuGui
 
@@ -247,27 +247,26 @@ local function createMenu()
     local function makeToggle(key, caption, y)
         local button = Instance.new("TextButton")
         button.Name = key .. "Toggle"
-        button.Size = UDim2.new(1, -24, 0, 43)
-        button.Position = UDim2.new(0, 12, 0, y)
+        button.Size = UDim2.new(1, -16, 0, 27)
+        button.Position = UDim2.new(0, 8, 0, y)
         button.BackgroundColor3 = Color3.fromRGB(55, 60, 75)
         button.BorderSizePixel = 0
         button.Font = Enum.Font.GothamBold
-        button.TextSize = 14
+        button.TextSize = 11
         button.TextColor3 = Color3.new(1, 1, 1)
         button.Parent = menuPanel
 
         local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 8)
+        corner.CornerRadius = UDim.new(0, 5)
         corner.Parent = button
 
         toggleButtons[key] = {button = button, caption = caption}
         return button
     end
 
-    makeToggle("parry", "AUTO PARRY", 58)
-    makeToggle("skill", "SKILL CHECK", 108)
-    makeToggle("players", "ESP JUGADORES", 158)
-    makeToggle("objects", "ESP VENTANAS / PALLETS", 208)
+    makeToggle("parry", "AUTO PARRY", 35)
+    makeToggle("skill", "SKILL CHECK", 67)
+    makeToggle("esp", "ESP", 99)
 
     track(minimizeButton.Activated:Connect(function()
         menuMinimized = true
@@ -292,23 +291,18 @@ local function createMenu()
         updateMenu()
     end))
 
-    track(toggleButtons.players.button.Activated:Connect(function()
-        ESP_ENABLED = not ESP_ENABLED
-        if ESP_ENABLED and not visualsHidden then
+    track(toggleButtons.esp.button.Activated:Connect(function()
+        local enableESP = not (ESP_ENABLED and OBJECT_ESP_ENABLED)
+        ESP_ENABLED = enableESP
+        OBJECT_ESP_ENABLED = enableESP
+
+        if enableESP and not visualsHidden then
             for _, plr in ipairs(Players:GetPlayers()) do
                 if plr ~= lp then updateESP(plr) end
             end
+            if currentMap then initialObjectScan(currentMap) end
         else
             for plr in pairs(espObjects) do removeESP(plr) end
-        end
-        updateMenu()
-    end))
-
-    track(toggleButtons.objects.button.Activated:Connect(function()
-        OBJECT_ESP_ENABLED = not OBJECT_ESP_ENABLED
-        if OBJECT_ESP_ENABLED and not visualsHidden and currentMap then
-            initialObjectScan(currentMap)
-        else
             for obj, highlight in pairs(objectESP) do
                 pcall(function() highlight:Destroy() end)
                 objectESP[obj] = nil
@@ -331,8 +325,7 @@ updateMenu = function()
 
     paint("parry", parryEnabled)
     paint("skill", skillEnabled)
-    paint("players", ESP_ENABLED)
-    paint("objects", OBJECT_ESP_ENABLED)
+    paint("esp", ESP_ENABLED and OBJECT_ESP_ENABLED)
 end
 
 local function clickDown()
